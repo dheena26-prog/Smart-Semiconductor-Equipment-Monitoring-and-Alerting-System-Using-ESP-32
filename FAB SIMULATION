@@ -1,0 +1,97 @@
+#include <DHTesp.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define DHT_PIN 15
+#define GAS_PIN 34
+#define VIB_PIN 27
+#define CURRENT_PIN 35
+#define VOLTAGE_PIN 32
+
+#define BUZZER 25
+#define ALERT_LED 26
+#define RELAY 18
+
+DHTesp dht;
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+
+void setup() {
+  Serial.begin(115200);
+
+  dht.setup(DHT_PIN, DHTesp::DHT22);
+
+  pinMode(VIB_PIN, INPUT_PULLUP);
+  pinMode(BUZZER, OUTPUT);
+  pinMode(ALERT_LED, OUTPUT);
+  pinMode(RELAY, OUTPUT);
+
+  Wire.begin(21, 22);
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+}
+
+void loop() {
+  TempAndHumidity data = dht.getTempAndHumidity();
+
+bool dhtError = isnan(data.temperature) ||
+                isnan(data.humidity);
+
+  int gas = analogRead(GAS_PIN);
+  bool vibration = (digitalRead(VIB_PIN) == LOW);
+
+  float current = analogRead(CURRENT_PIN) * 3.0 / 4095.0;
+  float voltage = analogRead(VOLTAGE_PIN) * 3.0 / 4095.0;
+
+  bool abnormal =
+    data.temperature > 35 ||
+    data.humidity > 70 ||
+    gas > 2500 ||
+    vibration ||
+    current > 1.5 ||
+    voltage < 1.5;
+
+  digitalWrite(ALERT_LED, abnormal);
+  digitalWrite(BUZZER, abnormal);
+
+  // Cooling fan demonstration
+  digitalWrite(RELAY, data.temperature > 35);
+
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+
+  display.println("SEMICONDUCTOR MONITOR");
+ display.print("Temp: ");
+if (dhtError) {
+  display.println("Sensor Error");
+} else {
+  display.println(data.temperature);
+}
+
+display.print("Humidity: ");
+if (dhtError) {
+  display.println("Sensor Error");
+} else {
+  display.println(data.humidity);
+}
+  display.print("Gas: ");
+  display.println(gas);
+  display.print("Current: ");
+  display.println(current);
+  display.print("Voltage: ");
+  display.println(voltage);
+  display.print("Vibration: ");
+  display.println(vibration ? "DETECTED" : "NORMAL");
+
+  display.print("Status: ");
+  display.println(abnormal ? "WARNING" : "NORMAL");
+
+  display.display();
+
+  Serial.println(abnormal ? "WARNING!" : "SYSTEM NORMAL");
+
+  delay(1000);
+}
